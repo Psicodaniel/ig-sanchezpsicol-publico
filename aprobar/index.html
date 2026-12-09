@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Aprobación · @sanchezpsicol</title>
+<style>
+  :root { --azul:#1d4a8f; --azul-claro:#e8f1fb; --texto:#1b2a41; --gris:#6b7a90; --verde:#1f8a5b; --rojo:#b3412e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#f4f8fd; color:var(--texto); }
+  header { position:sticky; top:0; background:#fff; border-bottom:1px solid #dde6f2; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; z-index:2; }
+  header b { color:var(--azul); }
+  main { max-width:520px; margin:0 auto; padding:12px; }
+  .tabs { display:flex; background:#e3ebf6; border-radius:12px; padding:4px; margin-bottom:12px; }
+  .tabs button { flex:1; border:0; background:none; padding:10px; border-radius:9px; font-weight:600; color:var(--gris); font-size:15px; }
+  .tabs button.on { background:#fff; color:var(--azul); box-shadow:0 1px 3px #0001; }
+  .card { background:#fff; border-radius:16px; padding:14px; margin-bottom:16px; box-shadow:0 1px 4px #0000000f; }
+  .meta { color:var(--gris); font-size:13px; }
+  h2 { font-size:19px; margin:4px 0 8px; }
+  .vence { display:inline-block; background:var(--azul-claro); color:var(--azul); font-size:12px; padding:4px 8px; border-radius:8px; }
+  .vers { display:flex; gap:8px; margin:12px 0; }
+  .vers button { flex:1; padding:10px; border-radius:10px; border:2px solid var(--azul); background:#fff; color:var(--azul); font-weight:700; font-size:15px; }
+  .vers button.on { background:var(--azul); color:#fff; }
+  .imgs { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; gap:8px; border-radius:12px; min-height:120px; align-items:center; }
+  .imgs img { width:100%; flex:0 0 100%; scroll-snap-align:center; border-radius:12px; }
+  .hint { font-size:12px; color:var(--gris); text-align:center; margin-top:4px; }
+  details { margin-top:10px; font-size:14px; white-space:pre-wrap; }
+  summary { color:var(--azul); font-weight:600; cursor:pointer; }
+  .acciones { display:flex; flex-direction:column; gap:8px; margin-top:14px; }
+  .btn { border:0; border-radius:12px; padding:14px; font-size:16px; font-weight:700; }
+  .ok { background:var(--verde); color:#fff; }
+  .cambios { background:#fff; color:var(--rojo); border:2px solid var(--rojo); }
+  textarea { width:100%; min-height:80px; border-radius:10px; border:1px solid #c9d6e8; padding:10px; font:inherit; }
+  .estado { font-weight:700; }
+  .estado.aprobado { color:var(--verde); } .estado.cambios { color:var(--rojo); }
+  .centro { text-align:center; color:var(--gris); padding:40px 12px; }
+  .aviso { background:#fff3e0; color:#8a4b00; padding:10px; border-radius:10px; font-size:14px; }
+</style>
+</head>
+<body>
+<header><b>Sánchez Psicól · Aprobación</b><span id="hola"></span></header>
+<main>
+  <div class="tabs"><button id="t-rev" class="on">Por revisar</button><button id="t-dec">Decididos</button></div>
+  <div id="lista"><p class="centro">Cargando…</p></div>
+</main>
+<script>
+// URL /exec de la implementación de Apps Script (Quién tiene acceso: Cualquier persona)
+const API = 'https://script.google.com/macros/s/AKfycbwnxMLT21cw-dxmPR_n_6t4FholMB6ZDNnHTiRzPQlSC-lkPbvmYSYClJzOhlEKINUH3g/exec';
+
+const params = new URLSearchParams(location.search);
+if (params.get('k')) { localStorage.setItem('k', params.get('k')); history.replaceState(null, '', location.pathname); }
+const K = localStorage.getItem('k') || '';
+let posts = [], vista = 'rev';
+const $ = s => document.querySelector(s);
+const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function api(cuerpo) {
+  const r = await fetch(API, { method:'POST', body: JSON.stringify(Object.assign({ k:K }, cuerpo)) }); // text/plain: sin preflight
+  const d = await r.json();
+  if (!d.ok && d.mensaje) throw new Error(d.mensaje);
+  return d;
+}
+
+async function cargar() {
+  if (!K) { $('#lista').innerHTML = '<p class="centro">Abre esta página desde tu enlace personal (el del correo). Después ya queda guardada.</p>'; return; }
+  $('#lista').innerHTML = '<p class="centro">Cargando…</p>';
+  try {
+    const d = await api({ accion:'listar' });
+    $('#hola').textContent = 'Hola, ' + d.nombre.split(' ')[0];
+    posts = d.posts; pintar();
+  } catch (e) { $('#lista').innerHTML = '<p class="centro">No se pudo cargar: ' + esc(e.message) + '<br><br><button class="btn ok" onclick="cargar()">Reintentar</button></p>'; }
+}
+
+function pintar() {
+  const rev = posts.filter(p => p.estado === 'pendiente');
+  $('#t-rev').textContent = 'Por revisar (' + rev.length + ')';
+  const lista = vista === 'rev' ? rev : posts.filter(p => p.estado !== 'pendiente').reverse();
+  if (!lista.length) { $('#lista').innerHTML = '<p class="centro">' + (vista === 'rev' ? 'Nada por revisar. ✨' : 'Aún no hay decisiones.') + '</p>'; return; }
+  $('#lista').innerHTML = lista.map(p => vista === 'rev' ? tarjeta(p) : decidido(p)).join('');
+  if (vista === 'rev') lista.forEach(p => verVersion(p.id, p.versiones[0]));
+}
+
+function tarjeta(p) {
+  return `<div class="card" id="c-${esc(p.id)}">
+    <div class="meta">${esc(p.fechaTexto)} · ${esc(p.formato)}${p.estilo ? ' · ' + esc(p.estilo) : ''}</div>
+    <h2>${esc(p.titulo)}</h2>
+    ${p.venceTexto ? `<span class="vence">Responder antes del ${esc(p.venceTexto)}</span>` : ''}
+    <div class="vers">${p.versiones.map(v => `<button data-v="${v}" onclick="verVersion('${esc(p.id)}','${v}')">Versión ${v}</button>`).join('')}</div>
+    <div class="imgs"><p class="centro">Cargando imágenes…</p></div>
+    <div class="hint">Desliza para ver todas las imágenes →</div>
+    <details><summary>Ver texto del post</summary>${esc(p.caption)}\n\n${esc(p.hashtags)}</details>
+    <div class="acciones">
+      ${p.versiones.map(v => `<button class="btn ok" onclick="decidir('${esc(p.id)}','${v}')">Aprobar versión ${v}</button>`).join('')}
+      <textarea placeholder="¿Qué cambiarías? (solo si pides cambios)"></textarea>
+      <button class="btn cambios" onclick="decidir('${esc(p.id)}','cambios')">Pedir cambios</button>
+    </div></div>`;
+}
+
+function decidido(p) {
+  const txt = p.estado === 'aprobado' ? 'Aprobado · versión ' + esc(p.version) : p.estado === 'cambios' ? 'Pidió cambios' : esc(p.estado);
+  return `<div class="card"><div class="meta">${esc(p.fechaTexto)}</div><h2>${esc(p.titulo)}</h2>
+    <div class="estado ${esc(p.estado)}">${txt}</div>
+    <div class="meta">${esc(p.por)}${p.en ? ' · ' + esc(p.en) : ''}</div>
+    ${p.comentario ? `<p>${esc(p.comentario)}</p>` : ''}</div>`;
+}
+
+const cache = {};
+async function verVersion(id, v) {
+  const c = document.getElementById('c-' + id); if (!c) return;
+  c.querySelectorAll('.vers button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  const box = c.querySelector('.imgs');
+  const clave = id + '|' + v;
+  if (!cache[clave]) {
+    box.innerHTML = '<p class="centro">Cargando imágenes…</p>';
+    try { cache[clave] = (await api({ accion:'imagenes', id, version:v })).imagenes; }
+    catch (e) { box.innerHTML = '<p class="centro">No se pudieron cargar: ' + esc(e.message) + '</p>'; return; }
+  }
+  box.innerHTML = cache[clave].length ? cache[clave].map(src => `<img src="${src}" alt="">`).join('') : '<p class="centro">Sin imágenes en esta versión.</p>';
+}
+
+async function decidir(id, decision) {
+  const c = document.getElementById('c-' + id);
+  const comentario = c.querySelector('textarea').value.trim();
+  if (decision === 'cambios' && !comentario) { alert('Escribe qué cambiarías.'); return; }
+  if (decision !== 'cambios' && !confirm('¿Aprobar la versión ' + decision + '? Se programará sola en Instagram.')) return;
+  c.querySelectorAll('button').forEach(b => b.disabled = true);
+  try {
+    const d = await api({ accion:'decidir', id, decision, comentario });
+    if (d.ok === false) throw new Error(d.mensaje);
+    c.innerHTML = '<p class="centro">✅ Listo, decisión guardada.</p>';
+    setTimeout(cargar, 1200);
+  } catch (e) {
+    c.querySelectorAll('button').forEach(b => b.disabled = false);
+    c.insertAdjacentHTML('afterbegin', '<p class="aviso">' + esc(e.message) + '</p>');
+  }
+}
+
+$('#t-rev').onclick = () => { vista = 'rev'; $('#t-rev').classList.add('on'); $('#t-dec').classList.remove('on'); pintar(); };
+$('#t-dec').onclick = () => { vista = 'dec'; $('#t-dec').classList.add('on'); $('#t-rev').classList.remove('on'); pintar(); };
+cargar();
+</script>
+</body>
+</html>
