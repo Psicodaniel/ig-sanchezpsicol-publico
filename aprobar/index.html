@@ -201,13 +201,15 @@ function entrada(error) {
 }
 async function entrar() {
   let v = ($('#codigo').value || '').trim();
-  const m = v.match(/[?&]k=([^&#\s]+)/); if (m) v = decodeURIComponent(m[1]);
+  // Acepta el enlace, el código solo o la línea completa del registro ("Nombre: https://…?k=…").
+  const hex = v.match(/[0-9a-f]{32}/i), m = v.match(/[?&]k=([A-Za-z0-9_-]+)/);
+  v = hex ? hex[0].toLowerCase() : m ? m[1] : v.replace(/[^A-Za-z0-9_-]/g, '');
   if (!v) return;
   try {
     const r = await fetch(API, { method:'POST', body: JSON.stringify({ k:v, accion:'listar' }) });
     const d = await r.json();
     if (!d.ok) throw new Error(d.mensaje || 'Código no válido');
-  } catch (e) { entrada('No funcionó: ' + e.message); return; }
+  } catch (e) { entrada(/no válido/i.test(e.message) ? 'Ese código no corresponde a ninguna persona. Copia de nuevo tu enlace completo, o ábrelo directamente con un clic.' : 'No se pudo conectar: ' + e.message); return; }
   localStorage.setItem('k', v);
   location.href = location.pathname + '?k=' + encodeURIComponent(v);
 }
