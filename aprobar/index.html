@@ -24,6 +24,13 @@
   .vers button.on { background:var(--azul); color:#fff; }
   .imgs { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; gap:8px; border-radius:12px; min-height:120px; align-items:center; }
   .imgs img { width:100%; flex:0 0 100%; scroll-snap-align:center; border-radius:12px; }
+  .visor { position:relative; }
+  .flecha { position:absolute; top:50%; transform:translateY(-50%); width:40px; height:40px; border-radius:50%; border:0; background:rgba(255,255,255,.92); color:var(--azul); font-size:22px; font-weight:700; box-shadow:0 2px 6px rgba(0,0,0,.25); cursor:pointer; }
+  .flecha.izq { left:6px; } .flecha.der { right:6px; }
+  .contador { position:absolute; top:8px; right:8px; background:rgba(0,0,0,.6); color:#fff; font-size:13px; font-weight:700; padding:3px 9px; border-radius:10px; }
+  .miniaturas { display:flex; gap:6px; overflow-x:auto; margin-top:8px; }
+  .miniaturas img { width:52px; flex:0 0 52px; border-radius:6px; opacity:.5; border:2px solid transparent; cursor:pointer; }
+  .miniaturas img.on { opacity:1; border-color:var(--azul); }
   .hint { font-size:12px; color:var(--gris); text-align:center; margin-top:4px; }
   details { margin-top:10px; font-size:14px; white-space:pre-wrap; }
   summary { color:var(--azul); font-weight:600; cursor:pointer; }
@@ -87,8 +94,9 @@ function tarjeta(p) {
     <h2>${esc(p.titulo)}</h2>
     ${p.venceTexto ? `<span class="vence">Responder antes del ${esc(p.venceTexto)}</span>` : ''}
     <div class="vers">${p.versiones.map(v => `<button data-v="${v}" onclick="verVersion('${esc(p.id)}','${v}')">Versión ${v}</button>`).join('')}</div>
-    <div class="imgs"><p class="centro">Cargando imágenes…</p></div>
-    <div class="hint">Desliza para ver todas las imágenes →</div>
+    <div class="visor"><div class="imgs"><p class="centro">Cargando imágenes…</p></div></div>
+    <div class="miniaturas"></div>
+    <div class="hint">Usa las flechas, desliza o toca una miniatura para ver cada imagen.</div>
     <details><summary>Ver texto del post</summary>${esc(p.caption)}\n\n${esc(p.hashtags)}</details>
     <div class="acciones">
       ${p.versiones.map(v => `<button class="btn ok" onclick="decidir('${esc(p.id)}','${v}')">Aprobar versión ${v}</button>`).join('')}
@@ -116,7 +124,31 @@ async function verVersion(id, v) {
     try { cache[clave] = (await api({ accion:'imagenes', id, version:v })).imagenes; }
     catch (e) { box.innerHTML = '<p class="centro">No se pudieron cargar: ' + esc(e.message) + '</p>'; return; }
   }
-  box.innerHTML = cache[clave].length ? cache[clave].map(src => `<img src="${src}" alt="">`).join('') : '<p class="centro">Sin imágenes en esta versión.</p>';
+  const imgs = cache[clave], visor = c.querySelector('.visor'), minis = c.querySelector('.miniaturas');
+  visor.querySelectorAll('.flecha,.contador').forEach(x => x.remove());
+  if (!imgs.length) { box.innerHTML = '<p class="centro">Sin imágenes en esta versión.</p>'; minis.innerHTML = ''; return; }
+  box.innerHTML = imgs.map(src => `<img src="${src}" alt="">`).join('');
+  box.scrollLeft = 0;
+  minis.innerHTML = imgs.map((src, i) => `<img src="${src}" alt="" data-i="${i}">`).join('');
+  if (imgs.length > 1) {
+    visor.insertAdjacentHTML('beforeend', '<button class="flecha izq" aria-label="Anterior">‹</button><button class="flecha der" aria-label="Siguiente">›</button><span class="contador"></span>');
+    visor.querySelector('.izq').onclick = () => ir(box, actual(box) - 1);
+    visor.querySelector('.der').onclick = () => ir(box, actual(box) + 1);
+  }
+  minis.querySelectorAll('img').forEach(m => m.onclick = () => ir(box, +m.dataset.i));
+  const marcar = () => {
+    const i = Math.round(box.scrollLeft / (box.clientWidth + 8)), cont = visor.querySelector('.contador');
+    if (cont) cont.textContent = (i + 1) + ' / ' + imgs.length;
+    minis.querySelectorAll('img').forEach((m, j) => m.classList.toggle('on', j === i));
+  };
+  box.onscroll = () => { clearTimeout(box._t); box._t = setTimeout(marcar, 60); };
+  marcar();
+}
+function actual(box) { return box._i != null ? box._i : Math.round(box.scrollLeft / (box.clientWidth + 8)); }
+function ir(box, i) {
+  const n = box.children.length; i = Math.max(0, Math.min(n - 1, i));
+  box._i = i; clearTimeout(box._u); box._u = setTimeout(() => { box._i = null; }, 700);
+  box.scrollTo({ left: i * (box.clientWidth + 8), behavior: 'smooth' });
 }
 
 async function decidir(id, decision) {
