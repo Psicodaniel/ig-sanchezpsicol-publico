@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Aprobación · @sanchezpsicol</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d4a8f">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aprobar SP">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
   :root { --azul:#1d4a8f; --azul-claro:#e8f1fb; --texto:#1b2a41; --gris:#6b7a90; --verde:#1f8a5b; --rojo:#b3412e; }
   * { box-sizing:border-box; }
@@ -42,11 +49,19 @@
   .estado { font-weight:700; }
   .estado.aprobado { color:var(--verde); } .estado.cambios { color:var(--rojo); }
   .centro { text-align:center; color:var(--gris); padding:40px 12px; }
+  .btn-inst { border:0; background:var(--azul); color:#fff; font-weight:700; font-size:13px; padding:7px 12px; border-radius:999px; margin-left:8px; }
+  .entrada { background:#fff; border-radius:16px; padding:22px 18px; box-shadow:0 1px 4px #0000000f; text-align:center; }
+  .entrada img { width:84px; height:84px; border-radius:20px; }
+  .entrada h2 { margin:12px 0 6px; }
+  .entrada input { width:100%; padding:14px; border-radius:12px; border:1px solid #c9d6e8; font:inherit; font-size:16px; margin:14px 0 10px; }
+  .velo { position:fixed; inset:0; background:#0008; display:flex; align-items:flex-end; z-index:9; }
+  .hoja { background:#fff; width:100%; border-radius:18px 18px 0 0; padding:20px 18px 28px; }
+  .hoja ol { padding-left:20px; line-height:1.7; }
   .aviso { background:#fff3e0; color:#8a4b00; padding:10px; border-radius:10px; font-size:14px; }
 </style>
 </head>
 <body>
-<header><b>Sánchez Psicól · Aprobación</b><span id="hola"></span></header>
+<header><b>Sánchez Psicól · Aprobación</b><span><span id="hola"></span><button id="instalar" class="btn-inst" hidden>Instalar app</button></span></header>
 <main>
   <div class="tabs"><button id="t-rev" class="on">Por revisar</button><button id="t-dec">Decididos</button></div>
   <div id="lista"><p class="centro">Cargando…</p></div>
@@ -56,8 +71,11 @@
 const API = 'https://script.google.com/macros/s/AKfycbwnxMLT21cw-dxmPR_n_6t4FholMB6ZDNnHTiRzPQlSC-lkPbvmYSYClJzOhlEKINUH3g/exec';
 
 const params = new URLSearchParams(location.search);
-if (params.get('k')) { localStorage.setItem('k', params.get('k')); history.replaceState(null, '', location.pathname); }
+// La clave queda guardada en el teléfono y también en la dirección, para que el
+// acceso directo de la pantalla de inicio (Android o iPhone) la recuerde siempre.
+if (params.get('k')) localStorage.setItem('k', params.get('k').trim());
 const K = localStorage.getItem('k') || '';
+if (K && params.get('k') !== K) history.replaceState(null, '', location.pathname + '?k=' + encodeURIComponent(K));
 let posts = [], vista = 'rev';
 const $ = s => document.querySelector(s);
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -70,13 +88,13 @@ async function api(cuerpo) {
 }
 
 async function cargar() {
-  if (!K) { $('#lista').innerHTML = '<p class="centro">Abre esta página desde tu enlace personal (el del correo). Después ya queda guardada.</p>'; return; }
+  if (!K) { entrada(); return; }
   $('#lista').innerHTML = '<p class="centro">Cargando…</p>';
   try {
     const d = await api({ accion:'listar' });
     $('#hola').textContent = 'Hola, ' + d.nombre.split(' ')[0];
     posts = d.posts; pintar();
-  } catch (e) { $('#lista').innerHTML = '<p class="centro">No se pudo cargar: ' + esc(e.message) + '<br><br><button class="btn ok" onclick="cargar()">Reintentar</button></p>'; }
+  } catch (e) { $('#lista').innerHTML = '<p class="centro">No se pudo cargar: ' + esc(e.message) + '<br><br><button class="btn ok" onclick="cargar()">Reintentar</button><br><br><a href="#" onclick="localStorage.removeItem(\'k\');location.href=location.pathname;return false">Entrar con otro enlace o código</a></p>'; }
 }
 
 function pintar() {
@@ -171,6 +189,46 @@ async function decidir(id, decision) {
 $('#t-rev').onclick = () => { vista = 'rev'; $('#t-rev').classList.add('on'); $('#t-dec').classList.remove('on'); pintar(); };
 $('#t-dec').onclick = () => { vista = 'dec'; $('#t-dec').classList.add('on'); $('#t-rev').classList.remove('on'); pintar(); };
 cargar();
+
+// ── Entrada sin enlace: pegar el enlace personal o el código ──
+function entrada(error) {
+  document.querySelector('.tabs').style.display = 'none';
+  $('#lista').innerHTML = `<div class="entrada"><img src="icon-192.png" alt="">
+    <h2>Bienvenida/o</h2><p class="meta">Pega aquí tu enlace personal o tu código. Solo se hace una vez.</p>
+    <input id="codigo" placeholder="Enlace o código" autocomplete="off" autocapitalize="off">
+    ${error ? '<p class="aviso">' + esc(error) + '</p>' : ''}
+    <button class="btn ok" style="width:100%" onclick="entrar()">Entrar</button></div>`;
+}
+async function entrar() {
+  let v = ($('#codigo').value || '').trim();
+  const m = v.match(/[?&]k=([^&#\s]+)/); if (m) v = decodeURIComponent(m[1]);
+  if (!v) return;
+  try {
+    const r = await fetch(API, { method:'POST', body: JSON.stringify({ k:v, accion:'listar' }) });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.mensaje || 'Código no válido');
+  } catch (e) { entrada('No funcionó: ' + e.message); return; }
+  localStorage.setItem('k', v);
+  location.href = location.pathname + '?k=' + encodeURIComponent(v);
+}
+
+// ── Instalar como app ──
+const enApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+let avisoInstalar = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); avisoInstalar = e; if (K) $('#instalar').hidden = false; });
+if (!enApp && esIOS && K) $('#instalar').hidden = false;
+$('#instalar').onclick = async () => {
+  if (avisoInstalar) { avisoInstalar.prompt(); await avisoInstalar.userChoice; avisoInstalar = null; $('#instalar').hidden = true; return; }
+  const v = document.createElement('div'); v.className = 'velo';
+  v.innerHTML = `<div class="hoja"><h2>Instalar en tu teléfono</h2>
+    ${esIOS ? '<ol><li>Abre esta página en <b>Safari</b>.</li><li>Toca el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li><li>Elige <b>Agregar a pantalla de inicio</b> y toca <b>Agregar</b>.</li></ol>'
+            : '<ol><li>Abre esta página en <b>Chrome</b>.</li><li>Toca el menú <b>⋮</b> (arriba a la derecha).</li><li>Elige <b>Instalar app</b> o <b>Agregar a pantalla principal</b>.</li></ol>'}
+    <p class="meta">Te aparecerá el ícono de Sánchez Psicól. Desde ahí entras directo, sin buscar el enlace.</p>
+    <button class="btn ok" style="width:100%" onclick="this.closest('.velo').remove()">Entendido</button></div>`;
+  document.body.appendChild(v);
+};
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
